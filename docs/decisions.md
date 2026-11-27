@@ -203,3 +203,20 @@ These override the docs where they differ.
 - **Emails sent one at a time, after commit:** Each applicant email is sent in a `for` loop (not `Promise.all`) after the transaction commits. A failure on one email must not stop the others. `sendEmail` never throws.
 
 - **Return to available — atomicity fix (Task 2):** The existing `tx.animal.update({ where: { id } })` inside the available-branch transaction must be replaced with `tx.animal.updateMany({ where: { id, center_id, status: 'pending_pickup' } })`. This removes the remaining read-then-update pattern and makes the conditional check the update itself.
+
+---
+
+## Phase 6 decisions
+
+These override the docs where they differ.
+
+- **Only adopters have favorites.** The favorites endpoints are protected by `requireAuth` + `requireRole('adopter')`. Other roles receive 403.
+- **Idempotent toggle operations:**
+  - Saving an already-saved animal is a success (200 `{ "favorited": true }`) and changes nothing.
+  - Removing a favorite that is not saved is a success (200 `{ "favorited": false }`) and changes nothing.
+- **Creation visibility check:** A favorite can be CREATED only for a currently visible animal (`status = 'available'` AND center `status = 'approved'`). If the animal does not exist or fails this visibility rule, return identical 404 `{ "error": "Animal not found" }` (matching `GET /api/animals/:id`).
+- **Removal without visibility restriction:** Removing a favorite always works, even if the animal is no longer visible, adopted, or removed.
+- **Visible-only list with unavailable count:** `GET /api/favorites` returns only currently visible animals, sorted by the favorite's `created_at` newest first (ties broken by `id`). Favorites of animals that are currently hidden stay saved quietly in the database and will reappear if the animal becomes visible again.
+- **Capacity:** Maximum 200 favorites are returned in `GET /api/favorites`.
+- **Response shape for GET /api/favorites:** `{ animals, unavailable_count, has_location }`. Each animal contains identical fields to `GET /api/animals` list cards. `unavailable_count` is the adopter's total saved favorites minus the count of currently visible saved animals (never below 0).
+- **User scope:** The user is always `req.user.id` from the authenticated session; never accepted from request parameters or body. All queries scope `user_id = req.user.id`.

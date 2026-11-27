@@ -282,7 +282,7 @@ Category and hero stock photos are located in `client/public/images/`:
 | Phase 5A — Adopter applications: form, My Applications, emails | ✅ Done |
 | Phase 5B — Center admin: review and decide applications | ✅ Done |
 | Phase 5C — Application cancellation on removal & suspension | ✅ Done |
-| 6 — Favorites | ⬜ Pending |
+| 6 — Favorites | ✅ Done |
 | 7 — Food store, cart, orders | ⬜ Pending |
 | 8 — Security pass, animated login, deploy | ⬜ Pending |
 
@@ -481,5 +481,37 @@ npm run test:phase5b
 ```
 
 Runs **56 tests** (45 existing Phase 5B validator and email tests + 11 Phase 5C email builder and safety tests). All tests pass using Node's built-in `node:test`.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+---
+
+## 12. Phase 6 — Favorites (Adopter side)
+
+### New API endpoints
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/favorites` | `requireAuth` + `adopter` | Lists the current adopter's saved visible animals (up to 200). Returns `{ animals, unavailable_count, has_location }`. Animal cards have the exact same shape as `GET /api/animals`. Sorted by favorite `created_at` descending (newest first), ties broken by `id`. Includes only animals matching visibility (`animal.status = 'available'` and `center.status = 'approved'`). `unavailable_count = total saved - visible saved` (never below 0). Sends `Cache-Control: no-store`. |
+| `POST` | `/api/favorites/:animalId` | `requireAuth` + `adopter` | Adds an animal to the adopter's favorites. Validates that `:animalId` is a valid UUID. Loads the animal checking identical visibility (`status = 'available'` and `center.status = 'approved'`), returning 404 `{ "error": "Animal not found" }` if missing or hidden. Creates favorite with `user_id = req.user.id`. Relies on DB unique constraint `(user_id, animal_id)`: duplicate attempts catch Prisma error `P2002` and return 200 `{ "favorited": true }` idempotently. |
+| `DELETE` | `/api/favorites/:animalId` | `requireAuth` + `adopter` | Removes an animal from the adopter's favorites. Validates `:animalId` UUID. Runs `deleteMany` scoped to `user_id = req.user.id` and `animal_id = :animalId`. Always returns 200 `{ "favorited": false }` whether or not the row previously existed and even if the animal is no longer visible. Never affects another user's rows. |
+
+### Business & UI Rules
+
+- **Adopter-only:** Only authenticated adopters can view, add, or remove favorites.
+- **Session-scoped security:** The user is always taken from `req.user.id`. An adopter can never read or mutate another user's favorites.
+- **Hidden favorites persist quietly:** Animals that are adopted, removed, or belong to a suspended center remain saved in the database but are filtered out from `GET /api/favorites`. They contribute to `unavailable_count` and automatically reappear if they become available again.
+- **Card heart toggle:** Rendered as an independent button sibling overlaid on the top-right of the card (outside the card button). Features a min 44px touch target, visible focus ring, aria-pressed, distinct filled (♥) vs outline (♡) shapes, and an optimistic update with rollback and pop animation (disabled on `prefers-reduced-motion`).
+- **Detail panel toggle:** In sync with card heart; toggles between "Add to favorites" and "Saved to favorites".
+- **Favorites page (`/favorites`):** Displays saved animals grid using the same card and detail panel components. Removing an animal immediately removes its card from the view, closes its panel if open, and shifts keyboard focus to the next card (or page heading if empty). Displays friendly empty state and unavailable notice when `unavailable_count > 0`.
+
+### Test suite
+
+```powershell
+cd server
+npm run test:favorites
+```
+
+Runs validator unit tests using Node's built-in `node:test`. All 78 server tests (`npm run test:distance`, `npm run test:applications`, `npm run test:phase5b`, `npm run test:favorites`) pass cleanly.
 
 Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**

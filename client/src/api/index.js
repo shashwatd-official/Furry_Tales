@@ -59,6 +59,13 @@ export const submitApplication = (data) => api.post('/applications', data);
 export const getMyApplications = () => api.get('/applications/mine');
 export const cancelApplication = (id) => api.patch(`/applications/${id}/cancel`);
 
+// ── Adopter: Favorites (Phase 6) ───────────────────────────────────────────
+// These helpers call /api/favorites only and are NEVER shared with center pages.
+
+export const getFavorites = () => api.get('/favorites');
+export const addFavorite = (animalId) => api.post(`/favorites/${animalId}`);
+export const removeFavorite = (animalId) => api.delete(`/favorites/${animalId}`);
+
 // ── Center Admin: Applications (Phase 5B) ────────────────────────────────────
 // These helpers call /api/center/* only and are NEVER shared with adopter pages.
 

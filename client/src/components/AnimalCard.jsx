@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { formatAge, formatDistance } from '../utils/formatters';
 
 /**
  * AnimalCard — keyboard focusable, expandable animal card.
  * Shows photo at 4:3 aspect ratio, name, age, and distance.
  * Hover lifts slightly and photo zooms gently.
- * Sibling slot reserved for Phase 6 favorites heart button (no nested interactive elements).
+ * Sibling button for Phase 6 favorites heart button (at least 44px touch target, not nested inside card button).
  */
 export default function AnimalCard({
   animal,
@@ -13,8 +13,22 @@ export default function AnimalCard({
   onSelect,
   panelId,
   cardRef,
+  isFavorite = false,
+  onToggleFavorite,
+  isFavoriteLoading = false,
+  showFavorite = true,
 }) {
   const [photoError, setPhotoError] = useState(false);
+  const [isPopping, setIsPopping] = useState(false);
+
+  // Trigger heart pop animation when favorite status changes to true
+  useEffect(() => {
+    if (isFavorite) {
+      setIsPopping(true);
+      const timer = setTimeout(() => setIsPopping(false), 300);
+      return () => clearTimeout(timer);
+    }
+  }, [isFavorite]);
 
   const formattedAge = formatAge(animal.age_months);
   const formattedDist = formatDistance(animal.distance_km);
@@ -93,8 +107,58 @@ export default function AnimalCard({
         </div>
       </button>
 
-      {/* Sibling container for Phase 6 heart button (kept empty for now to fulfill structure) */}
-      <div className="hidden" aria-hidden="true" />
+      {/* Sibling heart button for Phase 6 favorites (separate interactive element, top-right overlay) */}
+      {showFavorite && onToggleFavorite && (
+        <button
+          type="button"
+          id={`favorite-btn-${animal.id}`}
+          aria-label={isFavorite ? `Remove ${animal.name} from favorites` : `Save ${animal.name} to favorites`}
+          aria-pressed={isFavorite}
+          disabled={isFavoriteLoading}
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            if (!isFavoriteLoading && onToggleFavorite) {
+              onToggleFavorite(animal.id);
+            }
+          }}
+          className={[
+            'absolute top-3 right-3 z-10',
+            'w-11 h-11 min-w-[44px] min-h-[44px]',
+            'flex items-center justify-center rounded-full',
+            'bg-white/90 backdrop-blur-sm shadow-soft transition-all duration-200',
+            'hover:bg-white hover:scale-110 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100',
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2',
+            'disabled:opacity-60 disabled:cursor-not-allowed',
+            isPopping ? 'animate-heart-pop' : '',
+          ].join(' ')}
+        >
+          {isFavorite ? (
+            /* Filled heart: solid silhouette filled with terracotta */
+            <svg
+              viewBox="0 0 24 24"
+              className="w-5 h-5 text-primary fill-current"
+              aria-hidden="true"
+            >
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+            </svg>
+          ) : (
+            /* Outline heart: hollow stroke outline */
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="w-5 h-5 text-muted hover:text-primary transition-colors"
+              aria-hidden="true"
+            >
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </svg>
+          )}
+        </button>
+      )}
     </div>
   );
 }

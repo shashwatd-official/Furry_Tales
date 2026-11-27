@@ -4,6 +4,7 @@ import RootRoute from './components/RootRoute';
 import RequireRole from './components/RequireRole';
 import AdopterHome from './pages/AdopterHome';
 import AnimalsPage from './pages/AnimalsPage';
+import FavoritesPage from './pages/FavoritesPage';
 import AdopterApplicationFormPage from './pages/AdopterApplicationFormPage';
 import MyApplicationsPage from './pages/MyApplicationsPage';
 import CenterDashboard from './pages/CenterDashboard';
@@ -35,6 +36,14 @@ function App() {
             element={
               <RequireRole allowedRoles={['adopter']}>
                 <AnimalsPage />
+              </RequireRole>
+            }
+          />
+          <Route
+            path="/favorites"
+            element={
+              <RequireRole allowedRoles={['adopter']}>
+                <FavoritesPage />
               </RequireRole>
             }
           />

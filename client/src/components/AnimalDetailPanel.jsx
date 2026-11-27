@@ -16,6 +16,10 @@ export default function AnimalDetailPanel({
   onAnimalUnavailable,
   panelId,
   hasPendingApplication,  // Phase 5A: true if adopter already has a pending application for this animal
+  isFavorite = false,     // Phase 6: favorite status
+  onToggleFavorite,       // Phase 6: callback to toggle favorite
+  isFavoriteLoading = false,
+  showFavorite = true,
 }) {
   const navigate = useNavigate();
   const [detail, setDetail] = useState(null);
@@ -277,19 +281,35 @@ export default function AnimalDetailPanel({
                 </button>
               )}
 
-              <button
-                type="button"
-                id="btn-add-favorites"
-                disabled
-                aria-disabled="true"
-                className="px-5 py-2.5 rounded-xl bg-card border border-border text-muted font-bold text-sm cursor-not-allowed flex items-center gap-2 min-h-[44px]"
-              >
-                <span aria-hidden="true">♡</span>
-                <span>Add to favorites</span>
-                <span className="text-[10px] font-normal uppercase tracking-wider bg-background px-2 py-0.5 rounded-full border border-border">
-                  Coming soon
-                </span>
-              </button>
+              {showFavorite && onToggleFavorite && (
+                <button
+                  type="button"
+                  id="btn-add-favorites"
+                  aria-pressed={isFavorite}
+                  aria-label={isFavorite ? `Remove ${data?.name || 'animal'} from favorites` : `Save ${data?.name || 'animal'} to favorites`}
+                  disabled={isFavoriteLoading}
+                  onClick={() => onToggleFavorite(animalId)}
+                  className={[
+                    'px-5 py-2.5 rounded-xl border font-bold text-sm flex items-center gap-2 min-h-[44px] transition-colors',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                    isFavorite
+                      ? 'bg-accent-blush/30 border-primary text-primary hover:bg-accent-blush/50'
+                      : 'bg-card border-border text-main hover:bg-background hover:border-primary/40',
+                    isFavoriteLoading ? 'opacity-60 cursor-not-allowed' : '',
+                  ].join(' ')}
+                >
+                  {isFavorite ? (
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 text-primary fill-current" aria-hidden="true">
+                      <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 text-muted group-hover:text-primary transition-colors" aria-hidden="true">
+                      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                    </svg>
+                  )}
+                  <span>{isFavorite ? 'Saved to favorites' : 'Add to favorites'}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

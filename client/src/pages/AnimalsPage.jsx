@@ -4,7 +4,13 @@ import AdopterLayout from '../components/AdopterLayout';
 import SetLocationBanner from '../components/SetLocationBanner';
 import AnimalCard from '../components/AnimalCard';
 import AnimalDetailPanel from '../components/AnimalDetailPanel';
-import { getBrowseAnimals, getMyApplications } from '../api';
+import {
+  getBrowseAnimals,
+  getMyApplications,
+  getFavorites,
+  addFavorite,
+  removeFavorite,
+} from '../api';
 
 const AGE_BANDS = [
   { label: 'Any age', value: 'any', min: undefined, max: undefined },
@@ -29,6 +35,11 @@ export default function AnimalsPage() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   // Phase 5A: Set of animal IDs for which the adopter has a pending application
   const [pendingAnimalIds, setPendingAnimalIds] = useState(new Set());
+  // Phase 6: Saved favorites IDs (kept only in React state, never storage)
+  const [favoriteIds, setFavoriteIds] = useState(new Set());
+  const [favoritesLoaded, setFavoritesLoaded] = useState(false);
+  const [favoriteLoadingIds, setFavoriteLoadingIds] = useState(new Set());
+  const [favoriteError, setFavoriteError] = useState(null);
 
   // Layout grid measurement for inserting detail panel below the clicked row
   const gridRef = useRef(null);
@@ -81,6 +92,71 @@ export default function AnimalsPage() {
       })
       .catch(() => { /* silently ignore */ });
   }, []);
+
+  // Phase 6: Load saved favorites once when the page opens.
+  // If request fails, browse page still works normally and hearts are simply hidden.
+  useEffect(() => {
+    getFavorites()
+      .then((res) => {
+        const ids = new Set((res.data.animals || []).map((a) => a.id));
+        setFavoriteIds(ids);
+        setFavoritesLoaded(true);
+      })
+      .catch(() => {
+        // If request fails, keep favoritesLoaded = false so hearts are hidden
+        setFavoritesLoaded(false);
+      });
+  }, []);
+
+  // Phase 6: Optimistic favorite toggle with rollback
+  const handleToggleFavorite = async (animalId) => {
+    if (favoriteLoadingIds.has(animalId)) return;
+
+    const isCurrentlySaved = favoriteIds.has(animalId);
+
+    // Lock in flight
+    setFavoriteLoadingIds((prev) => new Set(prev).add(animalId));
+    setFavoriteError(null);
+
+    // Optimistic update
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (isCurrentlySaved) {
+        next.delete(animalId);
+      } else {
+        next.add(animalId);
+      }
+      return next;
+    });
+
+    try {
+      if (isCurrentlySaved) {
+        await removeFavorite(animalId);
+      } else {
+        await addFavorite(animalId);
+      }
+    } catch (err) {
+      // Rollback on error
+      setFavoriteIds((prev) => {
+        const next = new Set(prev);
+        if (isCurrentlySaved) {
+          next.add(animalId);
+        } else {
+          next.delete(animalId);
+        }
+        return next;
+      });
+      const errorMsg = err.response?.data?.error || 'Could not update favorites. Please try again.';
+      setFavoriteError(errorMsg);
+      setTimeout(() => setFavoriteError(null), 4000);
+    } finally {
+      setFavoriteLoadingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(animalId);
+        return next;
+      });
+    }
+  };
 
   // Update URL search parameters
   const updateFilter = (key, value) => {
@@ -481,6 +557,10 @@ export default function AnimalsPage() {
                     cardRef={(el) => {
                       cardRefs.current[animal.id] = el;
                     }}
+                    isFavorite={favoriteIds.has(animal.id)}
+                    onToggleFavorite={favoritesLoaded ? handleToggleFavorite : null}
+                    isFavoriteLoading={favoriteLoadingIds.has(animal.id)}
+                    showFavorite={favoritesLoaded}
                   />
 
                   {shouldInsertPanelAfter && selectedAnimal && (
@@ -491,6 +571,10 @@ export default function AnimalsPage() {
                       onAnimalUnavailable={handleAnimalUnavailable}
                       panelId={`detail-panel-${selectedAnimal.id}`}
                       hasPendingApplication={pendingAnimalIds.has(selectedAnimal.id)}
+                      isFavorite={favoriteIds.has(selectedAnimal.id)}
+                      onToggleFavorite={favoritesLoaded ? handleToggleFavorite : null}
+                      isFavoriteLoading={favoriteLoadingIds.has(selectedAnimal.id)}
+                      showFavorite={favoritesLoaded}
                     />
                   )}
                 </div>
@@ -510,6 +594,24 @@ export default function AnimalsPage() {
               className="px-8 py-3 rounded-xl border border-border bg-white text-main font-bold text-sm shadow-soft hover:bg-background hover:border-primary/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 transition-colors min-h-[44px]"
             >
               {loadingMore ? 'Loading more companions...' : 'Show more'}
+            </button>
+          </div>
+        )}
+        {/* Favorite error toast */}
+        {favoriteError && (
+          <div
+            role="alert"
+            className="fixed bottom-6 right-6 z-50 bg-card border border-error/40 text-error px-4 py-3 rounded-card shadow-soft-hover text-sm font-semibold flex items-center gap-2 max-w-md animate-fade-in"
+          >
+            <span aria-hidden="true">⚠️</span>
+            <span className="flex-1">{favoriteError}</span>
+            <button
+              type="button"
+              onClick={() => setFavoriteError(null)}
+              className="ml-2 text-muted hover:text-main text-xs p-1 rounded focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+              aria-label="Dismiss error"
+            >
+              ✕
             </button>
           </div>
         )}
