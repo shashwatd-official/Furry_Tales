@@ -12,7 +12,11 @@
     "test:distance": "node --test src/utils/distance.test.js",
     "test:applications": "node --test src/validators/application.validators.test.js",
     "test:phase5b": "node --test src/validators/centerApplications.validators.test.js src/utils/email.test.js",
-    "test:favorites": "node --test src/validators/favorites.validators.test.js"
+    "test:favorites": "node --test src/validators/favorites.validators.test.js",
+    "test:phase7a": "node --test src/validators/products.validators.test.js",
+    "test:phase7b": "node --test src/validators/orders.validators.test.js src/utils/orders.test.js src/controllers/validation.test.js",
+    "test:phase7": "node --test src/validators/products.validators.test.js src/validators/orders.validators.test.js src/utils/orders.test.js src/controllers/validation.test.js",
+    "test:handlers": "node --test src/controllers/validation.test.js"
   },
   "keywords": [],
   "author": "",

@@ -283,7 +283,7 @@ Category and hero stock photos are located in `client/public/images/`:
 | Phase 5B — Center admin: review and decide applications | ✅ Done |
 | Phase 5C — Application cancellation on removal & suspension | ✅ Done |
 | 6 — Favorites | ✅ Done |
-| 7 — Food store, cart, orders | ⬜ Pending |
+| 7 — Food store, cart, orders | ✅ Done |
 | 8 — Security pass, animated login, deploy | ⬜ Pending |
 
 ---
@@ -486,6 +486,82 @@ Confirming: **no database migration was created, and `server/prisma/schema.prism
 
 ---
 
+## 13. Phase 7 — Food Store (Products, Cart, Orders)
+
+### New API endpoints — Products
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/products` | `requireAuth` | List active products. Optional query params: `category` (one of 8 categories), `q` (search name/description). Returns `{ products }`. Max 200. `Cache-Control: no-store`. |
+| `GET` | `/api/owner/products` | `requireAuth` + `owner` | List owner's products. Query param `active` = `all|true|false`. Returns `{ products }`. Max 500. |
+| `POST` | `/api/owner/products` | `requireAuth` + `owner` | Create a new product. Body: `{ name, category, description, price, stock_count }`. Price as string matching `^\d{1,5}(\.\d{1,2})?$`, range 0.01–99999.99. Stock: integer 0–99999. |
+| `PATCH` | `/api/owner/products/:id` | `requireAuth` + `owner` | Update product fields. Partial updates allowed. Can include `is_active: true` to restore an archived product. |
+| `DELETE` | `/api/owner/products/:id` | `requireAuth` + `owner` | Archives a product (sets `is_active = false`). Never hard-deletes. |
+| `POST` | `/api/owner/products/:id/image` | `requireAuth` + `owner` | Upload/replace product photo. `multipart`, field: `image`. Same image pipeline as animal photos: file-type detection, sharp re-encode to WebP, old image deleted from storage. |
+
+### New API endpoints — Orders
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/orders` | `requireAuth` + `adopter` | Place an order. Body: `{ items: [{ product_id, quantity }], delivery_address, phone }`. Max 20 distinct products, qty 1–20 each. Atomic `$transaction` (15s): sorts items by product_id, decrements stock via `updateMany(WHERE stock_count >= qty)`, computes total with `Prisma.Decimal`, creates order + items. 409 on stock failure. Post-commit: order-placed email to adopter. |
+| `GET` | `/api/orders/mine` | `requireAuth` + `adopter` | List adopter's own orders, newest first, max 100. Includes items with product details. |
+| `GET` | `/api/owner/orders` | `requireAuth` + `owner` | List all orders. Optional query param `status` = `placed|confirmed|completed|cancelled`. Returns `{ orders, counts }`. Max 200. Customer name from `user.name` — never returns `password_hash` or email. |
+| `PATCH` | `/api/owner/orders/:id/status` | `requireAuth` + `owner` | Update order status. Allowed transitions: `placed→confirmed`, `placed→cancelled`, `confirmed→completed`, `confirmed→cancelled`. Atomic `$transaction`: conditional `updateMany(WHERE status IN allowed)`. On cancel: restores stock (sorted by product_id). 409 if status already changed. |
+
+### Business rules
+
+- **Atomic stock:** Stock is decremented inside a `$transaction` with `updateMany WHERE stock_count >= qty`. The DB CHECK constraint on `stock_count >= 0` provides a second safety net. Items are sorted by `product_id` before processing to prevent deadlocks.
+- **Order transitions:** `placed→confirmed→completed`, `placed→cancelled`, `confirmed→cancelled`. Only the owner can change order status. Adopters cannot cancel in v1.
+- **Stock restoration on cancel:** When an order is cancelled (from `placed` or `confirmed`), the stock is restored inside the same transaction.
+- **Pay on delivery:** No payment gateway. All orders are pay on delivery.
+- **Money handling:** Server uses `Prisma.Decimal` for all arithmetic; browser uses integer paise. No JavaScript floating-point math on prices.
+- **Order number:** Last 8 characters of the order UUID, uppercased.
+- **Cart:** Stored in `localStorage` keyed by user ID (`furrytales_cart_v1_<userId>`). Sanitized on load, multi-tab sync via `storage` event. Max quantity per item: 20.
+- **Products never hard-deleted:** `DELETE` archives (sets `is_active = false`).
+
+### New email template
+
+| Builder | Recipient | Content |
+|---|---|---|
+| `getOrderPlacedEmail` | Adopter's account email | Order confirmation with items list, total, delivery address, pay-on-delivery notice. HTML-escapes all user-supplied values. |
+
+### Product categories
+
+`dog_food`, `cat_food`, `treats`, `toys`, `accessories`, `grooming`, `health`, `other`
+
+### Test suite
+
+```powershell
+cd server
+npm run test:phase7
+```
+
+Runs **52 tests** across 3 files (20 product validator + 16 order validator + 13 computeOrderTotal/email + 3 misc). All pass using Node's built-in `node:test`.
+
+### Task 16 — Audit of stock_count and orders.status writes
+
+**stock_count writes:**
+
+| File | Function | Action | Mechanism |
+|---|---|---|---|
+| `ownerProduct.controller.js` | `createOwnerProduct` | Absolute set via `prisma.product.create` | Single create — no race possible |
+| `ownerProduct.controller.js` | `updateOwnerProduct` | Absolute set via `prisma.product.update` | Single update — owner sets exact value |
+| `orders.controller.js` | `placeOrder` | Atomic decrement via `tx.product.updateMany(WHERE stock_count >= qty)` | Inside `$transaction`, sorted by product_id ✅ |
+| `ownerOrders.controller.js` | `updateOwnerOrderStatus` (cancel) | Atomic increment via `tx.product.update({ increment })` | Inside `$transaction`, sorted by product_id ✅ |
+
+**orders.status writes:**
+
+| File | Function | Action | Mechanism |
+|---|---|---|---|
+| `orders.controller.js` | `placeOrder` | Create with default `'placed'` | Single create — no race possible |
+| `ownerOrders.controller.js` | `updateOwnerOrderStatus` | Conditional `tx.order.updateMany(WHERE status IN allowed)` | Inside `$transaction`, 0 rows → 409 ✅ |
+
+**⚠️ Flagged issues: NONE.** No code reads a status first and then writes it as the protection. All status changes use conditional `updateMany` or atomic operations inside transactions.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+---
+
 ## 12. Phase 6 — Favorites (Adopter side)
 
 ### New API endpoints
@@ -513,5 +589,81 @@ npm run test:favorites
 ```
 
 Runs validator unit tests using Node's built-in `node:test`. All 78 server tests (`npm run test:distance`, `npm run test:applications`, `npm run test:phase5b`, `npm run test:favorites`) pass cleanly.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+---
+
+## 13. Phase 7 — Food Store (Products, Cart, Orders)
+
+### New API endpoints — Products
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/api/products` | `requireAuth` | List active products. Optional query params: `category` (one of 8 categories), `q` (search name/description). Returns `{ products }`. Max 200. `Cache-Control: no-store`. |
+| `GET` | `/api/owner/products` | `requireAuth` + `owner` | List owner's products. Query param `active` = `all|true|false`. Returns `{ products }`. Max 500. |
+| `POST` | `/api/owner/products` | `requireAuth` + `owner` | Create a new product. Body: `{ name, category, description, price, stock_count }`. Price as string matching `^\d{1,5}(\.\d{1,2})?$`, range 0.01–99999.99. Stock: integer 0–99999. |
+| `PATCH` | `/api/owner/products/:id` | `requireAuth` + `owner` | Update product fields. Partial updates allowed. Can include `is_active: true` to restore an archived product. |
+| `DELETE` | `/api/owner/products/:id` | `requireAuth` + `owner` | Archives a product (sets `is_active = false`). Never hard-deletes. |
+| `POST` | `/api/owner/products/:id/image` | `requireAuth` + `owner` | Upload/replace product photo. `multipart`, field: `image`. Same image pipeline as animal photos: file-type detection, sharp re-encode to WebP, old image deleted from storage. |
+
+### New API endpoints — Orders
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `POST` | `/api/orders` | `requireAuth` + `adopter` | Place an order. Body: `{ items: [{ product_id, quantity }], delivery_address, phone }`. Max 20 distinct products, qty 1–20 each. Atomic `$transaction` (15s): sorts items by product_id, decrements stock via `updateMany(WHERE stock_count >= qty)`, computes total with `Prisma.Decimal`, creates order + items. 409 on stock failure. Post-commit: order-placed email to adopter. |
+| `GET` | `/api/orders/mine` | `requireAuth` + `adopter` | List adopter's own orders, newest first, max 100. Includes items with product details. |
+| `GET` | `/api/owner/orders` | `requireAuth` + `owner` | List all orders. Optional query param `status` = `placed|confirmed|completed|cancelled`. Returns `{ orders, counts }`. Max 200. Customer name from `user.name` — never returns `password_hash` or email. |
+| `PATCH` | `/api/owner/orders/:id/status` | `requireAuth` + `owner` | Update order status. Allowed transitions: `placed→confirmed`, `placed→cancelled`, `confirmed→completed`, `confirmed→cancelled`. Atomic `$transaction`: conditional `updateMany(WHERE status IN allowed)`. On cancel: restores stock (sorted by product_id). 409 if status already changed. |
+
+### Business rules
+
+- **Atomic stock:** Stock is decremented inside a `$transaction` with `updateMany WHERE stock_count >= qty`. The DB CHECK constraint on `stock_count >= 0` provides a second safety net. Items are sorted by `product_id` before processing to prevent deadlocks.
+- **Order transitions:** `placed→confirmed→completed`, `placed→cancelled`, `confirmed→cancelled`. Only the owner can change order status. Adopters cannot cancel in v1.
+- **Stock restoration on cancel:** When an order is cancelled (from `placed` or `confirmed`), the stock is restored inside the same transaction.
+- **Pay on delivery:** No payment gateway. All orders are pay on delivery.
+- **Money handling:** Server uses `Prisma.Decimal` for all arithmetic; browser uses integer paise. No JavaScript floating-point math on prices.
+- **Order number:** Last 8 characters of the order UUID, uppercased.
+- **Cart:** Stored in `localStorage` keyed by user ID (`furrytales_cart_v1_<userId>`). Sanitized on load, multi-tab sync via `storage` event. Max quantity per item: 20.
+- **Products never hard-deleted:** `DELETE` archives (sets `is_active = false`).
+
+### New email template
+
+| Builder | Recipient | Content |
+|---|---|---|
+| `getOrderPlacedEmail` | Adopter's account email | Order confirmation with items list, total, delivery address, pay-on-delivery notice. HTML-escapes all user-supplied values. |
+
+### Product categories
+
+`dog_food`, `cat_food`, `treats`, `toys`, `accessories`, `grooming`, `health`, `other`
+
+### Test suite
+
+```powershell
+cd server
+npm run test:phase7
+```
+
+Runs **52 tests** across 3 files (20 product validator + 16 order validator + 13 computeOrderTotal/email + 3 misc). All pass using Node's built-in `node:test`.
+
+### Task 16 — Audit of stock_count and orders.status writes
+
+**stock_count writes:**
+
+| File | Function | Action | Mechanism |
+|---|---|---|---|
+| `ownerProduct.controller.js` | `createOwnerProduct` | Absolute set via `prisma.product.create` | Single create — no race possible |
+| `ownerProduct.controller.js` | `updateOwnerProduct` | Absolute set via `prisma.product.update` | Single update — owner sets exact value |
+| `orders.controller.js` | `placeOrder` | Atomic decrement via `tx.product.updateMany(WHERE stock_count >= qty)` | Inside `$transaction`, sorted by product_id ✅ |
+| `ownerOrders.controller.js` | `updateOwnerOrderStatus` (cancel) | Atomic increment via `tx.product.update({ increment })` | Inside `$transaction`, sorted by product_id ✅ |
+
+**orders.status writes:**
+
+| File | Function | Action | Mechanism |
+|---|---|---|---|
+| `orders.controller.js` | `placeOrder` | Create with default `'placed'` | Single create — no race possible |
+| `ownerOrders.controller.js` | `updateOwnerOrderStatus` | Conditional `tx.order.updateMany(WHERE status IN allowed)` | Inside `$transaction`, 0 rows → 409 ✅ |
+
+**⚠️ Flagged issues: NONE.** No code reads a status first and then writes it as the protection. All status changes use conditional `updateMany` or atomic operations inside transactions.
 
 Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**

@@ -560,6 +560,97 @@ The Furry Tales Team`;
   return { subject, text, html };
 }
 
+// ---------------------------------------------------------------------------
+// Phase 7 email template — order placed
+// ---------------------------------------------------------------------------
+
+/**
+ * Email Template: Order placed (Phase 7)
+ * Sent to the ADOPTER's account email after a successful order.
+ * Lists items with quantities and line totals, order total, delivery address.
+ * States "Pay on delivery or pickup. There is no online payment."
+ * Pure function. HTML-escapes all user-supplied values. Never throws.
+ *
+ * @param {{ adopterName: string, orderNumber: string, items: Array, total: string, deliveryAddress: string }} opts
+ */
+function getOrderPlacedEmail({ adopterName, orderNumber, items, total, deliveryAddress }) {
+  const safeName    = escapeHtml(adopterName);
+  const safeNumber  = escapeHtml(orderNumber);
+  const safeAddr    = escapeHtml(deliveryAddress);
+  const safeTotal   = escapeHtml(total);
+
+  const itemListText = items.map((item) =>
+    `  - ${item.product_name} × ${item.quantity}  ₹${item.line_total}`
+  ).join('\n');
+
+  const itemRowsHtml = items.map((item) => {
+    const safeProd = escapeHtml(item.product_name);
+    const safeQty  = escapeHtml(String(item.quantity));
+    const safeLine = escapeHtml(item.line_total);
+    return `<tr>
+      <td style="padding: 6px 0; border-bottom: 1px solid #f0f0f0;">${safeProd}</td>
+      <td style="padding: 6px 8px; text-align: center; border-bottom: 1px solid #f0f0f0;">${safeQty}</td>
+      <td style="padding: 6px 0; text-align: right; border-bottom: 1px solid #f0f0f0;">₹${safeLine}</td>
+    </tr>`;
+  }).join('\n');
+
+  const subject = `Order #${orderNumber} placed on Furry Tales!`;
+
+  const text = `Hi ${adopterName},
+
+Thank you for your order on Furry Tales! Here are your order details:
+
+Order #${orderNumber}
+
+Items:
+${itemListText}
+
+Total: ₹${total}
+
+Delivery address: ${deliveryAddress}
+
+Payment: Pay on delivery or pickup. There is no online payment.
+
+You can view your order history under "My Orders" on Furry Tales.
+
+Warmly,
+The Furry Tales Team`;
+
+  const html = `<!DOCTYPE html>
+<html>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333333; margin: 0; padding: 24px;">
+  <div style="max-width: 560px; margin: 0 auto; background: #ffffff; padding: 28px; border: 1px solid #e5e7eb; border-radius: 8px;">
+    <h2 style="color: #A95032; margin-top: 0;">Order Placed! 🛒</h2>
+    <p>Hi ${safeName},</p>
+    <p>Thank you for your order on Furry Tales! Here are your order details:</p>
+    <p style="font-weight: bold; color: #666;">Order #${safeNumber}</p>
+    <table style="border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 14px;">
+      <tr style="border-bottom: 2px solid #e5e7eb;">
+        <th style="padding: 8px 0; text-align: left; color: #666;">Product</th>
+        <th style="padding: 8px; text-align: center; color: #666;">Qty</th>
+        <th style="padding: 8px 0; text-align: right; color: #666;">Total</th>
+      </tr>
+      ${itemRowsHtml}
+      <tr>
+        <td colspan="2" style="padding: 10px 0; text-align: right; font-weight: bold;">Order Total</td>
+        <td style="padding: 10px 0; text-align: right; font-weight: bold; font-size: 16px;">₹${safeTotal}</td>
+      </tr>
+    </table>
+    <div style="background: #FFF8F0; border-left: 4px solid #946200; padding: 12px 16px; margin: 16px 0; border-radius: 4px; color: #6B5B00; font-size: 13px;">
+      <strong>Payment:</strong> Pay on delivery or pickup. There is no online payment.
+    </div>
+    <p style="font-size: 13px;"><strong>Delivery address:</strong> ${safeAddr}</p>
+    <div style="margin: 24px 0;">
+      <a href="${process.env.FRONTEND_URL || 'http://localhost:5173'}/my-orders" style="background: #A95032; color: #ffffff; text-decoration: none; padding: 12px 20px; border-radius: 6px; font-weight: bold; display: inline-block;">View My Orders</a>
+    </div>
+    <p style="color: #666666; font-size: 14px; margin-top: 24px;">Warmly,<br/>The Furry Tales Team</p>
+  </div>
+</body>
+</html>`;
+
+  return { subject, text, html };
+}
+
 module.exports = {
   sendEmail,
   escapeHtml,
@@ -573,4 +664,5 @@ module.exports = {
   getApplicationCancelledByCenterEmail,
   getApplicationAnimalRemovedEmail,
   getApplicationCenterUnavailableEmail,
+  getOrderPlacedEmail,
 };

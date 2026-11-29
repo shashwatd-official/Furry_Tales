@@ -220,3 +220,43 @@ These override the docs where they differ.
 - **Capacity:** Maximum 200 favorites are returned in `GET /api/favorites`.
 - **Response shape for GET /api/favorites:** `{ animals, unavailable_count, has_location }`. Each animal contains identical fields to `GET /api/animals` list cards. `unavailable_count` is the adopter's total saved favorites minus the count of currently visible saved animals (never below 0).
 - **User scope:** The user is always `req.user.id` from the authenticated session; never accepted from request parameters or body. All queries scope `user_id = req.user.id`.
+
+---
+
+## Phase 7 decisions
+
+These override the docs where they differ.
+
+- **Product categories:** Exactly 8 allowed values: `dog_food`, `cat_food`, `treats`, `toys`, `accessories`, `grooming`, `health`, `other`. Stored lowercase. Validated by Zod enum on the server. No other categories allowed.
+
+- **Currency and formatting:** Indian rupees (₹). Prices displayed with `en-IN` number grouping (e.g. ₹1,299.00). No currency conversion.
+
+- **Price validation:** String matching `^\d{1,5}(\.\d{1,2})?$`, range 0.01–99999.99. The server uses Prisma's `Decimal` type or string representations. The browser uses whole paise (integers) for all arithmetic — never JavaScript floating-point.
+
+- **Stock rules:** `stock_count` can never go below 0 (enforced by a database CHECK constraint). Stock changes only in: (1) owner create product (absolute), (2) owner edit product (absolute), (3) order placement (atomic decrement via `updateMany WHERE stock_count >= qty`), (4) order cancellation (atomic increment). Never read-then-write.
+
+- **Products are never hard-deleted.** `DELETE /api/owner/products/:id` archives the product by setting `is_active = false`. A subsequent edit can set `is_active = true` to restore it.
+
+- **Cart lives in localStorage.** Key: `furrytales_cart_v1_<userId>`. Stores only `[{ productId, quantity }]` — no prices, names, or images. No cart tables, no cart endpoints. `POST /api/orders` receives only product IDs and quantities. The server re-reads prices and stock from the database and never trusts prices sent by the browser.
+
+- **Orders: pay on delivery.** No payment gateway in v1. The checkout page states "Pay on delivery or pickup. There is no online payment."
+
+- **Max order size:** 20 distinct products per order, quantity 1–20 per item. No duplicate `product_id` values in one order.
+
+- **Order statuses:** `placed` → `confirmed` → `completed`, or `placed` → `cancelled`, or `confirmed` → `cancelled`. Only the owner changes order status. Adopters cannot cancel orders in v1.
+
+- **Order number:** Last 8 characters of the order UUID, uppercased. Display-only; the full UUID is the real ID.
+
+- **Order email:** Only the "order placed" email is sent (to the adopter's account email). Contains item list with quantities and line totals, order total, delivery address. States "Pay on delivery or pickup. There is no online payment." Email failure never blocks the order.
+
+- **Deadlock prevention:** Items are sorted by `product_id` before stock decrement updates inside the order placement transaction (15-second timeout).
+
+- **computeOrderTotal:** A pure exported function that takes an array of `{ price, quantity }` objects and returns a `Prisma.Decimal` total. Used in the transaction and tested independently.
+
+- **Helper isolation updated:** Adopter pages use only `/api/animals`, `/api/applications`, `/api/favorites`, `/api/me`, `/api/products`, and `/api/orders`. Center pages use only `/api/center/*`. Owner pages use only `/api/owner/*`. Never share one client helper between areas.
+
+- **Owner frontend styling:** Grey `#F4F5F6` background, forest-green `#355C4A` accents, compact professional layout. OwnerLayout provides shared sidebar with Centers, Products, and Orders nav links.
+
+- **Store page filters:** Category and search query stored in URL search params (`useSearchParams`) so links and browser back/forward work correctly.
+
+- **Phone validation in orders:** Same rule as signup — trimmed string, minimum 7 characters.

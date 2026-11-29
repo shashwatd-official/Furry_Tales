@@ -78,4 +78,35 @@ export const approveCenterApplication = (id, note) =>
 export const rejectCenterApplication = (id, note) =>
   api.patch(`/center/applications/${id}/reject`, { note });
 
+// ── Adopter: Products (Phase 7) ──────────────────────────────────────────────
+// These helpers call /api/products only and are NEVER shared with owner pages.
+
+export const getProducts = (params) => api.get('/products', { params });
+
+// ── Adopter: Orders (Phase 7) ────────────────────────────────────────────────
+// These helpers call /api/orders only and are NEVER shared with owner pages.
+
+export const placeOrder = (data) => api.post('/orders', data);
+export const getMyOrders = () => api.get('/orders/mine');
+
+// ── Owner: Products (Phase 7) ────────────────────────────────────────────────
+// These helpers call /api/owner/products only and are NEVER shared with adopter pages.
+
+export const getOwnerProducts = (params) => api.get('/owner/products', { params });
+export const createOwnerProduct = (data) => api.post('/owner/products', data);
+export const updateOwnerProduct = (id, data) => api.patch(`/owner/products/${id}`, data);
+export const archiveOwnerProduct = (id) => api.delete(`/owner/products/${id}`);
+export const uploadOwnerProductImage = (id, formData) =>
+  api.post(`/owner/products/${id}/image`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+
+// ── Owner: Orders (Phase 7) ─────────────────────────────────────────────────
+// These helpers call /api/owner/orders only and are NEVER shared with adopter pages.
+
+export const getOwnerOrders = (status) =>
+  api.get('/owner/orders', { params: status ? { status } : {} });
+export const updateOwnerOrderStatus = (id, status) =>
+  api.patch(`/owner/orders/${id}/status`, { status });
+
 export default api;

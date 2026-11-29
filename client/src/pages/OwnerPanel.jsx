@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import OwnerLayout from '../components/OwnerLayout';
 import {
   getOwnerCenters,
   approveCenter,
@@ -18,9 +17,6 @@ const TABS = [
 ];
 
 export default function OwnerPanel() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-
   // State
   const [activeTab, setActiveTab] = useState('pending');
   const [centers, setCenters] = useState([]);
@@ -40,9 +36,6 @@ export default function OwnerPanel() {
   const [rejectReason, setRejectReason] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
   const [docLoadingId, setDocLoadingId] = useState(null);
-
-  // Mobile sidebar toggle
-  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Fetch centers & counts
   const loadCenters = useCallback(async (tabToLoad) => {
@@ -66,12 +59,6 @@ export default function OwnerPanel() {
   useEffect(() => {
     loadCenters(activeTab);
   }, [activeTab, loadCenters]);
-
-  // Handle Logout
-  const handleLogout = async () => {
-    await logout();
-    navigate('/');
-  };
 
   // Open Document (Task 10 & 13)
   const handleViewDocument = async (center) => {
@@ -173,107 +160,8 @@ export default function OwnerPanel() {
   };
 
   return (
-    <div className="min-h-screen bg-admin-bg text-main flex flex-col md:flex-row font-sans">
-      {/* ── Mobile Header ────────────────────────────────────────── */}
-      <header className="md:hidden bg-white border-b border-border px-4 py-3 flex items-center justify-between sticky top-0 z-20">
-        <div className="flex items-center gap-2">
-          <span className="text-xl" aria-hidden="true">🐾</span>
-          <span className="font-heading font-extrabold text-admin-accent tracking-tight text-lg">
-            Furry Tales
-          </span>
-          <span className="text-xs bg-admin-bg text-muted px-2 py-0.5 rounded font-mono">
-            Owner
-          </span>
-        </div>
-        <button
-          onClick={() => setSidebarOpen(!sidebarOpen)}
-          id="mobile-menu-toggle-btn"
-          className="p-2 rounded-md hover:bg-admin-bg border border-border text-main focus:outline-none"
-          aria-label="Toggle navigation menu"
-        >
-          {sidebarOpen ? '✕' : '☰'}
-        </button>
-      </header>
-
-      {/* ── Sidebar ──────────────────────────────────────────────── */}
-      <aside
-        className={`
-          fixed md:static inset-y-0 left-0 z-30
-          w-64 bg-white border-r border-border flex flex-col justify-between
-          transform transition-transform duration-200 ease-in-out
-          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
-        `}
-      >
-        <div>
-          {/* Logo / Header */}
-          <div className="p-6 border-b border-border hidden md:flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl" aria-hidden="true">🐾</span>
-              <div>
-                <h2 className="font-heading font-extrabold text-admin-accent text-lg leading-tight">
-                  Furry Tales
-                </h2>
-                <span className="text-[11px] text-muted font-mono uppercase tracking-wider">
-                  Platform Owner
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Navigation */}
-          <nav className="p-4 space-y-1">
-            <div className="px-3 py-2 text-xs font-semibold text-muted uppercase tracking-wider">
-              Management
-            </div>
-            <button
-              onClick={() => {
-                setActiveTab('pending');
-                setSidebarOpen(false);
-              }}
-              id="sidebar-nav-centers-btn"
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-semibold bg-admin-bg text-admin-accent border border-admin-accent/20"
-            >
-              <span className="flex items-center gap-2.5">
-                <span aria-hidden="true">🏢</span>
-                <span>Centers</span>
-              </span>
-              {counts.pending > 0 && (
-                <span className="bg-warning text-white text-xs px-2 py-0.5 rounded-full font-bold">
-                  {counts.pending}
-                </span>
-              )}
-            </button>
-          </nav>
-        </div>
-
-        {/* User Info & Logout */}
-        <div className="p-4 border-t border-border bg-admin-bg/40">
-          <div className="mb-3 px-1">
-            <p className="text-xs text-muted">Signed in as</p>
-            <p className="text-sm font-bold truncate text-main">{user?.name || user?.email}</p>
-            <p className="text-[11px] text-muted truncate">{user?.email}</p>
-          </div>
-          <button
-            onClick={handleLogout}
-            id="owner-logout-btn"
-            className="w-full py-2 px-3 rounded-lg border border-border bg-white text-xs font-semibold text-main hover:bg-admin-bg hover:text-error transition-colors flex items-center justify-center gap-2"
-          >
-            <span>Log out</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Overlay for mobile sidebar */}
-      {sidebarOpen && (
-        <div
-          onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 bg-black/20 z-20 md:hidden"
-        />
-      )}
-
-      {/* ── Main Content Area ─────────────────────────────────────── */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        <div className="max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+    <OwnerLayout>
+      <div className="max-w-6xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
           {/* Top Bar / Heading */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
@@ -576,10 +464,7 @@ export default function OwnerPanel() {
               ))}
             </div>
           )}
-        </div>
-      </main>
-
-      {/* ── Confirmation Modal ─────────────────────────────────────── */}
+        {/* ── Confirmation Modal ─────────────────────────────────────── */}
       {modalData && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
@@ -717,6 +602,7 @@ export default function OwnerPanel() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </OwnerLayout>
   );
 }

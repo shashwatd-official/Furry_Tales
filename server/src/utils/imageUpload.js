@@ -43,4 +43,26 @@ function singlePhotoUpload(req, res, next) {
   });
 }
 
-module.exports = { singlePhotoUpload, MAX_FILE_SIZE };
+/**
+ * Wraps imageUpload.single('image') for product image uploads.
+ * Same pattern as singlePhotoUpload but uses field name 'image'.
+ */
+function singleProductImageUpload(req, res, next) {
+  imageUpload.single('image')(req, res, (err) => {
+    if (!err) return next();
+
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({ error: 'Image must be 5 MB or smaller.' });
+      }
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+        return res.status(400).json({ error: 'Please upload exactly one image in the "image" field.' });
+      }
+      return res.status(400).json({ error: `Upload error: ${err.message}` });
+    }
+
+    return next(err);
+  });
+}
+
+module.exports = { singlePhotoUpload, singleProductImageUpload, MAX_FILE_SIZE };

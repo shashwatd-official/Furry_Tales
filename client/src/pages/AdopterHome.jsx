@@ -193,33 +193,28 @@ export default function AdopterHome() {
           </div>
         </section>
 
-        {/* ── Food Store Coming Soon Card ──────────────────────────────────── */}
+        {/* ── Food & Care Store Card ──────────────────────────────────────── */}
         <section aria-labelledby="food-store-heading">
-          <div
+          <Link
+            to="/store"
             id="food-store-card"
-            className="rounded-card border-2 border-dashed border-border bg-white/60 p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 opacity-90"
-            aria-disabled="true"
+            className="group rounded-card border border-border bg-white p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-between gap-6 shadow-soft hover:shadow-soft-hover hover:-translate-y-1 transition-all duration-200 motion-reduce:hover:transform-none focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <div className="flex items-center gap-4 text-center sm:text-left">
               <span className="text-4xl select-none" aria-hidden="true">🥣</span>
               <div>
-                <div className="flex items-center gap-2 justify-center sm:justify-start">
-                  <h2 id="food-store-heading" className="text-xl font-bold font-heading text-main">
-                    Furry Tales Food & Care Store
-                  </h2>
-                  <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-accent-blush text-primary border border-primary/20">
-                    Coming soon
-                  </span>
-                </div>
+                <h2 id="food-store-heading" className="text-xl font-bold font-heading text-main group-hover:text-primary transition-colors">
+                  Furry Tales Food & Care Store
+                </h2>
                 <p className="text-muted text-sm mt-1">
                   Quality nutrition and essential pet supplies, delivered right to your doorstep to support your new family member.
                 </p>
               </div>
             </div>
-            <span className="text-xs font-semibold text-muted bg-background px-4 py-2 rounded-lg border border-border whitespace-nowrap cursor-not-allowed select-none">
-              Coming in later phases
+            <span className="inline-flex items-center gap-1 px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-sm whitespace-nowrap min-h-[44px] group-hover:bg-primary-hover transition-colors">
+              Browse Store <span aria-hidden="true">→</span>
             </span>
-          </div>
+          </Link>
         </section>
       </div>
     </AdopterLayout>

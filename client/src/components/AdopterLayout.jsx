@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 
 /**
  * AdopterLayout — Warm, airy layout for adopters (/home and /animals).
- * Adopter-only navigation with "Home" and "Find a Friend".
+ * Adopter-only navigation with "Home", "Find a Friend", "Food Store", etc.
  * Mobile menu toggle, account dropdown with logout, skip-to-content link, and footer.
  */
 export default function AdopterLayout({ children }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { cartCount } = useCart();
 
   const handleLogout = async () => {
     await logout();
@@ -21,7 +23,9 @@ export default function AdopterLayout({ children }) {
     { to: '/home', label: 'Home', id: 'nav-home-link' },
     { to: '/animals', label: 'Find a Friend', id: 'nav-animals-link' },
     { to: '/favorites', label: 'Favorites', id: 'nav-favorites-link' },
+    { to: '/store', label: 'Food Store', id: 'nav-store-link' },
     { to: '/my-applications', label: 'My Applications', id: 'nav-my-applications-link' },
+    { to: '/my-orders', label: 'My Orders', id: 'nav-my-orders-link' },
   ];
 
   return (
@@ -74,6 +78,18 @@ export default function AdopterLayout({ children }) {
 
           {/* User menu (Desktop) */}
           <div className="hidden md:flex items-center gap-4">
+            <NavLink
+              to="/cart"
+              className="relative p-2 rounded-lg border border-border hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label={`Cart${cartCount > 0 ? `, ${cartCount} items` : ''}`}
+            >
+              <span className="text-lg" aria-hidden="true">🛒</span>
+              {cartCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-primary text-white text-[10px] font-bold w-5 h-5 rounded-full flex items-center justify-center">
+                  {cartCount > 99 ? '99+' : cartCount}
+                </span>
+              )}
+            </NavLink>
             <span className="text-sm font-medium text-muted">
               Hi, <span className="text-main font-semibold">{user?.name}</span>
             </span>

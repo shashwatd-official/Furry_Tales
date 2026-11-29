@@ -205,7 +205,7 @@ async function rejectCenter(req, res) {
 
   const bodyResult = rejectBodySchema.safeParse(req.body);
   if (!bodyResult.success) {
-    const errorMsg = bodyResult.error.errors[0]?.message || 'Invalid rejection reason.';
+    const errorMsg = bodyResult.error.issues[0]?.message || 'Invalid rejection reason.';
     return res.status(400).json({ error: errorMsg });
   }
 
