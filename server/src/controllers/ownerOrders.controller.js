@@ -1,4 +1,5 @@
 const prisma = require('../config/db');
+const { computeLineTotal } = require('./orders.controller');
 const {
   ownerListOrdersQuerySchema,
   ownerUpdateOrderStatusSchema,
@@ -67,7 +68,7 @@ async function listOwnerOrders(req, res) {
       product_category: item.product.category,
       quantity: item.quantity,
       price_at_purchase: Number(item.price_at_purchase).toFixed(2),
-      line_total: (Number(item.price_at_purchase) * item.quantity).toFixed(2),
+      line_total: computeLineTotal(item.price_at_purchase, item.quantity),
     })),
   }));
 

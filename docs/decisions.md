@@ -260,3 +260,66 @@ These override the docs where they differ.
 - **Store page filters:** Category and search query stored in URL search params (`useSearchParams`) so links and browser back/forward work correctly.
 
 - **Phone validation in orders:** Same rule as signup — trimmed string, minimum 7 characters.
+
+---
+
+## Phase 8A decisions
+
+These override the docs where they differ.
+
+- **Image processing & failure handling:**
+  - One shared helper `processImage(buffer)` handles all image re-encoding (auto-rotate, longest side ≤ 1600 px, never upscale, strip metadata, WebP quality 80, `limitInputPixels` 40,000,000).
+  - Any sharp failure (corrupt bytes, truncated data, unreadable file, pixel limit exceeded) throws a typed `ImageError`. Upload controllers catch `ImageError` and return 400 `{ "error": "We couldn't read that image. Please upload a valid JPG, PNG or WebP photo." }`.
+  - On image failure, nothing is uploaded to storage and no database record is created or modified.
+  - Allowed MIME types remain JPG, PNG, and WebP, checked from buffer contents with `file-type` `fromBuffer`. Max upload size remains 5 MB.
+
+- **Rate limiting rules & limits:**
+  - Standard headers enabled (`RateLimit-*` and `Retry-After`). Limited responses return 429 `{ "error": "Too many attempts. Please wait a few minutes and try again." }`.
+  - Global API safety net: 300 requests per 15 minutes per IP on all `/api/*`.
+  - `POST /api/auth/login`:
+    - Per (IP, email) pair: key = `ip + "|" + email.trim().toLowerCase()` (or just `ip` if email missing/invalid, capped at 150 chars). 8 failed attempts per 15 minutes (`skipSuccessfulRequests: true`).
+    - Per IP: 30 failed attempts per 15 minutes (`skipSuccessfulRequests: true`).
+  - `POST /api/auth/signup/adopter` and `POST /api/auth/signup/center`: 5 requests per hour per IP (counts all requests; runs before multer and validation).
+  - User-scoped limiters (after `requireAuth` + `requireRole`, key = `req.user.id`):
+    - `POST /api/applications`: 10 per hour per user.
+    - `POST /api/orders`: 10 per hour per user.
+    - `PATCH /api/me/location`: 10 per hour per user.
+    - `POST` / `DELETE /api/favorites/:animalId`: 120 per hour per user.
+  - In-memory store: counters reset on server restart and are not shared across cluster instances.
+  - Development helper: `RATE_LIMIT_MULTIPLIER` (integer 1–100, default 1) multiplies every limit; strictly ignored in production (`NODE_ENV === "production"`).
+  - Proxy trust: `TRUST_PROXY` (integer 0–3, default 0) configured via `app.set('trust proxy', n)`. Set to 1 on live host.
+
+- **Security headers & payload limits:**
+  - `helmet()` middleware enabled with defaults.
+  - `x-powered-by` header disabled.
+  - `express.json({ limit: '100kb' })` and `express.urlencoded({ extended: true, limit: '100kb' })`.
+  - CORS allows only the exact `FRONTEND_URL` with `credentials: true`.
+
+- **Environment validation at startup:**
+  - `validateEnv(env)` checks required environment variables before server boots.
+  - Always required: `DATABASE_URL`, `JWT_SECRET`.
+  - Production requirements: `JWT_SECRET` ≥ 32 characters, `FRONTEND_URL` starting with `https://`, `COOKIE_SAMESITE` (if set) in `lax`, `strict`, `none`.
+  - Exits with code 1 and prints specific problem descriptions without ever printing secret values.
+
+- **Cookie security:**
+  - `COOKIE_SAMESITE` environment variable (`lax`, `strict`, or `none`, default `lax`).
+  - Auth cookie: `HttpOnly`, 7-day maxAge, `Secure` in production or when `SameSite === 'none'`.
+  - Logout clears cookie using identical options (`path`, `secure`, `sameSite`).
+
+- **Error handling & 404s:**
+  - Catch-all route for `/api/*` returns 404 `{ "error": "Not found" }` as JSON (never HTML).
+  - Malformed JSON body returns 400 `{ "error": "That request couldn't be read." }`.
+  - Payload too large returns 413 `{ "error": "That request is too large." }`.
+  - Multer errors return friendly 400 messages. Zod errors format via `.error.issues`. Generic errors return 500 without leaking stack traces.
+  - `GET /api/health` returns only `{ status: 'ok', database: 'connected' }` and no sensitive environment info.
+
+- **Application submission race condition fix:**
+  - `POST /api/applications` validates body, checks visible animal/center (404 if missing/hidden), then executes in a single interactive transaction.
+  - Inside transaction: (1) `tx.center.updateMany({ where: { id: centerId, status: 'approved' }, data: { status: 'approved' } })` row-lock (aborts 404 if count 0); (2) `tx.animal.updateMany({ where: { id: animalId, center_id: centerId, status: 'available' }, data: { status: 'available' } })` row-lock (aborts 404 if count 0); (3) `tx.application.create(...)`.
+  - Duplicate pending applications trigger Prisma P2002 which maps to 409 Conflict.
+
+- **Money precision & error safety:**
+  - `priceToPaise` throws `Error` if the string does not match `^\d{1,5}(\.\d{1,2})?$`.
+  - Frontend components (`CartPage`, `CheckoutPage`, `StorePage`, `MyOrdersPage`) catch `priceToPaise` errors gracefully and display "Price unavailable" rather than crashing the page.
+  - Server `computeLineTotal(price, quantity)` pure helper uses `Prisma.Decimal` to return string formatted with two decimal places (e.g., `"599.97"`).
+

@@ -56,24 +56,57 @@ async function submitApplication(req, res) {
     return res.status(404).json({ error: 'Animal not found.' });
   }
 
-  // 3. Create the application.
-  //    The database has a unique partial index (user_id, animal_id) WHERE
-  //    status = 'pending'. A duplicate pending application raises P2002.
+  // 3. Create the application inside ONE interactive transaction with row locks.
+  // The no-op updates take the same row locks as removal, approval and suspension,
+  // so those operations and a new application can never interleave.
+  // The lock order is center, then animal (preventing deadlocks with suspension/removal).
   let application;
   try {
-    application = await prisma.application.create({
-      data: {
-        user_id: userId,
-        animal_id: animal.id,
-        center_id: animal.center_id,
-        status: 'pending',
-        // Store the full form_data JSON as-is. The schema already validated
-        // and normalised every field (strings trimmed, email lowercased).
-        form_data,
-      },
-      select: { id: true },
+    application = await prisma.$transaction(async (tx) => {
+      // (a) Take row lock on the center via conditional no-op update
+      const centerLock = await tx.center.updateMany({
+        where: { id: animal.center_id, status: 'approved' },
+        data: { status: 'approved' },
+      });
+      if (centerLock.count === 0) {
+        const err = new Error('Animal not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      // (b) Take row lock on the animal via conditional no-op update
+      const animalLock = await tx.animal.updateMany({
+        where: { id: animal.id, center_id: animal.center_id, status: 'available' },
+        data: { status: 'available' },
+      });
+      if (animalLock.count === 0) {
+        const err = new Error('Animal not found.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      // (c) Create the application.
+      // The database has a unique partial index (user_id, animal_id) WHERE
+      // status = 'pending'. A duplicate pending application raises P2002.
+      const created = await tx.application.create({
+        data: {
+          user_id: userId,
+          animal_id: animal.id,
+          center_id: animal.center_id,
+          status: 'pending',
+          // Store the full form_data JSON as-is. The schema already validated
+          // and normalised every field (strings trimmed, email lowercased).
+          form_data,
+        },
+        select: { id: true },
+      });
+
+      return created;
     });
   } catch (err) {
+    if (err.statusCode === 404) {
+      return res.status(404).json({ error: 'Animal not found.' });
+    }
     if (err.code === 'P2002') {
       return res.status(409).json({
         error:

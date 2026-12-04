@@ -16,7 +16,8 @@
     "test:phase7a": "node --test src/validators/products.validators.test.js",
     "test:phase7b": "node --test src/validators/orders.validators.test.js src/utils/orders.test.js src/controllers/validation.test.js",
     "test:phase7": "node --test src/validators/products.validators.test.js src/validators/orders.validators.test.js src/utils/orders.test.js src/controllers/validation.test.js",
-    "test:handlers": "node --test src/controllers/validation.test.js"
+    "test:handlers": "node --test src/controllers/validation.test.js",
+    "test:phase8": "node --test src/phase8.test.js"
   },
   "keywords": [],
   "author": "",
@@ -30,7 +31,9 @@
     "cors": "^2.8.6",
     "dotenv": "^18.0.9",
     "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
     "file-type": "^16.5.4",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "nodemailer": "^10.2.1",

@@ -4,6 +4,20 @@ const { createOrderSchema } = require('../validators/orders.validators');
 const { sendEmail, getOrderPlacedEmail } = require('../utils/email');
 
 /**
+ * Pure function: compute line total from price and quantity using Prisma.Decimal.
+ * Avoids JavaScript floating-point inaccuracies.
+ * Returns a string with exactly two decimal places (e.g. "599.97").
+ *
+ * @param {string|Prisma.Decimal|number} price
+ * @param {number} quantity
+ * @returns {string}
+ */
+function computeLineTotal(price, quantity) {
+  const lineTotal = new Prisma.Decimal(price).mul(quantity);
+  return lineTotal.toFixed(2);
+}
+
+/**
  * Pure function: compute order total from an array of { price, quantity }.
  * Uses Prisma.Decimal to avoid floating-point errors.
  * @param {{ price: string|Decimal, quantity: number }[]} items
@@ -133,7 +147,7 @@ async function placeOrder(req, res) {
         product_image_url: item.product.image_url,
         quantity: item.quantity,
         price_at_purchase: Number(item.price_at_purchase).toFixed(2),
-        line_total: (Number(item.price_at_purchase) * item.quantity).toFixed(2),
+        line_total: computeLineTotal(item.price_at_purchase, item.quantity),
       })),
     };
 
@@ -206,4 +220,4 @@ async function getMyOrders(req, res) {
   return res.json({ orders: formatted });
 }
 
-module.exports = { placeOrder, getMyOrders, computeOrderTotal };
+module.exports = { placeOrder, getMyOrders, computeOrderTotal, computeLineTotal };

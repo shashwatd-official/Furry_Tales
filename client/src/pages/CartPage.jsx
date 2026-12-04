@@ -38,7 +38,11 @@ export default function CartPage() {
   const available = cartItems.filter((c) => c.product && c.product.stock_count > 0);
 
   const totalPaise = available.reduce((sum, c) => {
-    return sum + priceToPaise(c.product.price) * c.quantity;
+    try {
+      return sum + priceToPaise(c.product.price) * c.quantity;
+    } catch {
+      return sum;
+    }
   }, 0);
 
   if (cart.length === 0 && !loading) {
@@ -91,7 +95,13 @@ export default function CartPage() {
                   );
                 }
                 const outOfStock = p.stock_count <= 0;
-                const linePaise = priceToPaise(p.price) * c.quantity;
+                let linePaise = 0;
+                let priceUnavailable = false;
+                try {
+                  linePaise = priceToPaise(p.price) * c.quantity;
+                } catch {
+                  priceUnavailable = true;
+                }
                 return (
                   <div key={c.productId} className={`bg-white rounded-card border border-border p-4 flex gap-4 items-center ${outOfStock ? 'opacity-50' : ''}`}>
                     {p.image_url ? (
@@ -101,7 +111,11 @@ export default function CartPage() {
                     )}
                     <div className="flex-1 min-w-0">
                       <h3 className="font-heading font-bold text-main text-sm truncate">{p.name}</h3>
-                      <p className="text-xs text-muted">₹{Number(p.price).toLocaleString('en-IN', { minimumFractionDigits: 2 })} each</p>
+                      {priceUnavailable ? (
+                        <p className="text-xs text-error font-semibold">Price unavailable</p>
+                      ) : (
+                        <p className="text-xs text-muted">₹{Number(p.price).toLocaleString('en-IN', { minimumFractionDigits: 2 })} each</p>
+                      )}
                       {outOfStock && <p className="text-xs text-error font-semibold mt-1">Out of stock</p>}
                     </div>
                     {!outOfStock && (
@@ -114,7 +128,13 @@ export default function CartPage() {
                       </div>
                     )}
                     <div className="text-right flex-shrink-0">
-                      <span className="font-bold text-main text-sm">{paiseToDisplay(linePaise)}</span>
+                      <span className="font-bold text-main text-sm">
+                        {priceUnavailable ? (
+                          <span className="text-error text-xs font-semibold">Price unavailable</span>
+                        ) : (
+                          paiseToDisplay(linePaise)
+                        )}
+                      </span>
                       <button onClick={() => removeFromCart(c.productId)} className="block text-[10px] font-semibold text-error hover:underline mt-1">Remove</button>
                     </div>
                   </div>

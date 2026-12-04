@@ -20,14 +20,33 @@ const ALLOWED_DOC_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
 
 /**
- * Build the auth cookie options based on NODE_ENV.
+ * Resolves SameSite setting from COOKIE_SAMESITE environment variable.
+ * Allowed: 'lax', 'strict', 'none' (case-insensitive). Default: 'lax'.
+ */
+function getCookieSameSite() {
+  const val = (process.env.COOKIE_SAMESITE || 'lax').trim().toLowerCase();
+  if (['lax', 'strict', 'none'].includes(val)) {
+    return val;
+  }
+  return 'lax';
+}
+
+/**
+ * Build the auth cookie options based on NODE_ENV and COOKIE_SAMESITE.
+ * - HttpOnly: always true
+ * - 7-day expiry: maxAge 7 * 24 * 60 * 60 * 1000
+ * - sameSite: from COOKIE_SAMESITE ('lax', 'strict', or 'none', default 'lax')
+ * - secure: true when NODE_ENV is 'production' OR when sameSite is 'none'
+ * - path: '/'
  */
 function cookieOptions() {
   const isProd = process.env.NODE_ENV === 'production';
+  const sameSite = getCookieSameSite();
+  const secure = isProd || sameSite === 'none';
   return {
     httpOnly: true,
-    secure: isProd,
-    sameSite: isProd ? 'Strict' : 'Lax',
+    secure,
+    sameSite,
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days in ms
     path: '/',
   };
@@ -251,7 +270,14 @@ async function login(req, res) {
 
 // ─── POST /api/auth/logout ────────────────────────────────────────────────────
 function logout(req, res) {
-  res.clearCookie(COOKIE_NAME, { path: '/' });
+  const isProd = process.env.NODE_ENV === 'production';
+  const sameSite = getCookieSameSite();
+  const secure = isProd || sameSite === 'none';
+  res.clearCookie(COOKIE_NAME, {
+    path: '/',
+    secure,
+    sameSite,
+  });
   return res.status(200).json({ message: 'Logged out successfully.' });
 }
 

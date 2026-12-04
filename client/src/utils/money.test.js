@@ -1,11 +1,7 @@
 /**
  * Tests for the client-side money.js helpers.
  *
- * Uses vitest (since client is Vite-based) but we can run these
- * with node:test by importing the functions directly (they are ESM).
- *
- * Since the client is ESM and node:test expects CJS by default,
- * we import dynamically.
+ * Uses node:test with ESM imports.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,6 +36,35 @@ describe('priceToPaise', () => {
     const items = ['0.10', '0.10', '0.10'];
     const total = items.reduce((sum, p) => sum + priceToPaise(p), 0);
     assert.equal(total, 30);
+  });
+
+  // ── Error cases (Task 6a) ──────────────────────────────────────────────────
+  it('throws on non-numeric string "abc"', () => {
+    assert.throws(() => priceToPaise('abc'), /Invalid price/);
+  });
+
+  it('throws on empty string ""', () => {
+    assert.throws(() => priceToPaise(''), /Invalid price/);
+  });
+
+  it('throws on too many decimals "1.999"', () => {
+    assert.throws(() => priceToPaise('1.999'), /Invalid price/);
+  });
+
+  it('throws on negative "-1"', () => {
+    assert.throws(() => priceToPaise('-1'), /Invalid price/);
+  });
+
+  it('throws on over 5 digits before decimal "100000"', () => {
+    assert.throws(() => priceToPaise('100000'), /Invalid price/);
+  });
+
+  it('throws on non-string inputs', () => {
+    assert.throws(() => priceToPaise(null), /Invalid price/);
+    assert.throws(() => priceToPaise(undefined), /Invalid price/);
+    assert.throws(() => priceToPaise(199.99), /Invalid price/);
+    assert.throws(() => priceToPaise(true), /Invalid price/);
+    assert.throws(() => priceToPaise({}), /Invalid price/);
   });
 });
 

@@ -2,6 +2,7 @@
 
 const router = require('express').Router();
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { favoritesLimiter } = require('../middleware/rateLimits');
 const {
   getFavorites,
   addFavorite,
@@ -12,8 +13,7 @@ const {
 const adopterOnly = [requireAuth, requireRole('adopter')];
 
 router.get('/', adopterOnly, getFavorites);
-router.post('/:animalId', adopterOnly, addFavorite);
-router.delete('/:animalId', adopterOnly, removeFavorite);
+router.post('/:animalId', adopterOnly, favoritesLimiter, addFavorite);
+router.delete('/:animalId', adopterOnly, favoritesLimiter, removeFavorite);
 
 module.exports = router;
-

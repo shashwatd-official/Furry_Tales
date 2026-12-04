@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import AdopterLayout from '../components/AdopterLayout';
 import { getMyOrders } from '../api';
+import { priceToPaise } from '../utils/money';
 
 const STATUS_STYLES = {
   placed: 'bg-warning/10 text-warning border-warning/30',
@@ -94,20 +95,38 @@ export default function MyOrdersPage() {
 
                 {/* Items */}
                 <div className="p-4 sm:p-5 space-y-2">
-                  {order.items.map((item, i) => (
-                    <div key={i} className="flex items-center gap-3 text-xs">
-                      {item.product_image_url ? (
-                        <img src={item.product_image_url} alt="" className="w-10 h-10 rounded object-cover bg-background flex-shrink-0" />
-                      ) : (
-                        <div className="w-10 h-10 rounded bg-background flex items-center justify-center flex-shrink-0"><span aria-hidden="true">📦</span></div>
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-main truncate">{item.product_name}</p>
-                        <p className="text-muted">₹{item.price_at_purchase} × {item.quantity}</p>
+                  {order.items.map((item, i) => {
+                    let itemPriceDisplay = `₹${item.price_at_purchase} × ${item.quantity}`;
+                    let itemLineTotal = `₹${item.line_total}`;
+                    try {
+                      priceToPaise(item.price_at_purchase);
+                    } catch {
+                      itemPriceDisplay = 'Price unavailable';
+                    }
+                    try {
+                      priceToPaise(item.line_total);
+                    } catch {
+                      itemLineTotal = 'Price unavailable';
+                    }
+                    return (
+                      <div key={i} className="flex items-center gap-3 text-xs">
+                        {item.product_image_url ? (
+                          <img src={item.product_image_url} alt="" className="w-10 h-10 rounded object-cover bg-background flex-shrink-0" />
+                        ) : (
+                          <div className="w-10 h-10 rounded bg-background flex items-center justify-center flex-shrink-0"><span aria-hidden="true">📦</span></div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-main truncate">{item.product_name}</p>
+                          <p className={`text-muted ${itemPriceDisplay === 'Price unavailable' ? 'text-error font-semibold' : ''}`}>
+                            {itemPriceDisplay}
+                          </p>
+                        </div>
+                        <span className={`font-bold ${itemLineTotal === 'Price unavailable' ? 'text-error text-xs' : 'text-main'}`}>
+                          {itemLineTotal}
+                        </span>
                       </div>
-                      <span className="font-bold text-main">₹{item.line_total}</span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Delivery Info */}

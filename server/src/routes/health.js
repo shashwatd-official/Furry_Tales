@@ -3,7 +3,7 @@ const prisma = require('../config/db');
 
 const router = express.Router();
 
-// GET /api/health - returns { "status": "ok" } and confirms the database connects
+// GET /api/health - returns only status and database connectivity and nothing sensitive
 router.get('/health', async (req, res) => {
   try {
     // Check database connection by executing a simple query
@@ -11,13 +11,12 @@ router.get('/health', async (req, res) => {
     return res.status(200).json({
       status: 'ok',
       database: 'connected',
-      timestamp: new Date().toISOString()
     });
   } catch (error) {
+    console.error('Health check DB error:', error.message);
     return res.status(503).json({
       status: 'error',
       database: 'disconnected',
-      message: error.message
     });
   }
 });

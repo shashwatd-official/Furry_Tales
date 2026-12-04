@@ -5,13 +5,21 @@
  * Browser converts to paise (integer) for all arithmetic.
  */
 
+const PRICE_REGEX = /^\d{1,5}(\.\d{1,2})?$/;
+
 /**
  * Convert a price string (e.g. "499.99") to integer paise.
+ * Throws an Error for anything not matching ^\d{1,5}(\.\d{1,2})?$.
+ *
  * @param {string} priceStr
  * @returns {number}
+ * @throws {Error} if priceStr is not a string or doesn't match the format
  */
 export function priceToPaise(priceStr) {
-  const [whole, frac = ''] = String(priceStr).split('.');
+  if (typeof priceStr !== 'string' || !PRICE_REGEX.test(priceStr)) {
+    throw new Error(`Invalid price: "${priceStr}". Expected format like "199.99" or "5".`);
+  }
+  const [whole, frac = ''] = priceStr.split('.');
   const p = frac.padEnd(2, '0').slice(0, 2);
   return parseInt(whole, 10) * 100 + parseInt(p, 10);
 }

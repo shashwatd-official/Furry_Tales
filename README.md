@@ -486,6 +486,56 @@ Confirming: **no database migration was created, and `server/prisma/schema.prism
 
 ---
 
+## 14. Phase 8A — Security Hardening and Known Fixes
+
+### Rate Limits Table
+
+| Endpoint | Limit | Window | Scope | Details |
+|---|---|---|---|---|
+| `/api/*` (global safety net) | 300 requests | 15 minutes | Per IP | Protects all API endpoints from abusive traffic |
+| `POST /api/auth/login` | 8 failed attempts | 15 minutes | Per (IP, email) pair | Counts only failed logins (`skipSuccessfulRequests`); normalized email |
+| `POST /api/auth/login` | 30 failed attempts | 15 minutes | Per IP | Counts only failed logins (`skipSuccessfulRequests`); brute-force guard |
+| `POST /api/auth/signup/adopter` | 5 requests | 1 hour | Per IP | Runs before validation and body parsing |
+| `POST /api/auth/signup/center` | 5 requests | 1 hour | Per IP | Runs before multer upload and validation |
+| `POST /api/applications` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/orders` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `PATCH /api/me/location` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `DELETE /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+
+*Note on storage:* Uses the default in-memory store; counters reset when the server restarts and are not shared across cluster instances.
+
+### New Environment Variables
+
+- `TRUST_PROXY`: Whole number from 0 to 3 (default `0`) passed to `app.set('trust proxy', n)` so `req.ip` reflects the real client IP behind reverse proxies; set to `1` on live host.
+- `COOKIE_SAMESITE`: SameSite policy for the authentication cookie (`lax`, `strict`, or `none`, default `lax`); if set to `none`, `Secure` is automatically set to `true`.
+- `RATE_LIMIT_MULTIPLIER`: Development helper integer from 1 to 100 (default `1`) to multiply all limits for testing; **strictly ignored when `NODE_ENV === 'production'`**.
+
+### Startup Environment Validation
+
+- Implemented in `server/src/config/env.js` via pure `validateEnv(env)` function.
+- Always required: `DATABASE_URL` and `JWT_SECRET`.
+- When `NODE_ENV === 'production'`: requires `JWT_SECRET` to be at least 32 characters, `FRONTEND_URL` starting with `https://`, and `COOKIE_SAMESITE` (if set) to be one of `lax`, `strict`, `none`.
+- Halts process with exit code 1 if errors are found, printing specific descriptions without ever logging secret values.
+
+### Test Suite
+
+```powershell
+cd server
+npm run test:phase8
+```
+
+Runs **13 tests** covering:
+- Image processing (`processImage`) with corrupted buffer rejection (`ImageError`), 1600px max dimension resizing, and no upscaling.
+- Rate limiting configurations, limiter factory with separate counter tracking, login key generation, and production multiplier override.
+- Startup environment validation for missing secrets, production requirements, and valid configs.
+- Decimal money arithmetic via `computeLineTotal`.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+
+---
+
 ## 13. Phase 7 — Food Store (Products, Cart, Orders)
 
 ### New API endpoints — Products
@@ -559,6 +609,105 @@ Runs **52 tests** across 3 files (20 product validator + 16 order validator + 13
 **⚠️ Flagged issues: NONE.** No code reads a status first and then writes it as the protection. All status changes use conditional `updateMany` or atomic operations inside transactions.
 
 Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+---
+
+## 14. Phase 8A — Security Hardening and Known Fixes
+
+### Rate Limits Table
+
+| Endpoint | Limit | Window | Scope | Details |
+|---|---|---|---|---|
+| `/api/*` (global safety net) | 300 requests | 15 minutes | Per IP | Protects all API endpoints from abusive traffic |
+| `POST /api/auth/login` | 8 failed attempts | 15 minutes | Per (IP, email) pair | Counts only failed logins (`skipSuccessfulRequests`); normalized email |
+| `POST /api/auth/login` | 30 failed attempts | 15 minutes | Per IP | Counts only failed logins (`skipSuccessfulRequests`); brute-force guard |
+| `POST /api/auth/signup/adopter` | 5 requests | 1 hour | Per IP | Runs before validation and body parsing |
+| `POST /api/auth/signup/center` | 5 requests | 1 hour | Per IP | Runs before multer upload and validation |
+| `POST /api/applications` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/orders` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `PATCH /api/me/location` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `DELETE /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+
+*Note on storage:* Uses the default in-memory store; counters reset when the server restarts and are not shared across cluster instances.
+
+### New Environment Variables
+
+- `TRUST_PROXY`: Whole number from 0 to 3 (default `0`) passed to `app.set('trust proxy', n)` so `req.ip` reflects the real client IP behind reverse proxies; set to `1` on live host.
+- `COOKIE_SAMESITE`: SameSite policy for the authentication cookie (`lax`, `strict`, or `none`, default `lax`); if set to `none`, `Secure` is automatically set to `true`.
+- `RATE_LIMIT_MULTIPLIER`: Development helper integer from 1 to 100 (default `1`) to multiply all limits for testing; **strictly ignored when `NODE_ENV === 'production'`**.
+
+### Startup Environment Validation
+
+- Implemented in `server/src/config/env.js` via pure `validateEnv(env)` function.
+- Always required: `DATABASE_URL` and `JWT_SECRET`.
+- When `NODE_ENV === 'production'`: requires `JWT_SECRET` to be at least 32 characters, `FRONTEND_URL` starting with `https://`, and `COOKIE_SAMESITE` (if set) to be one of `lax`, `strict`, `none`.
+- Halts process with exit code 1 if errors are found, printing specific descriptions without ever logging secret values.
+
+### Test Suite
+
+```powershell
+cd server
+npm run test:phase8
+```
+
+Runs **13 tests** covering:
+- Image processing (`processImage`) with corrupted buffer rejection (`ImageError`), 1600px max dimension resizing, and no upscaling.
+- Rate limiting configurations, limiter factory with separate counter tracking, login key generation, and production multiplier override.
+- Startup environment validation for missing secrets, production requirements, and valid configs.
+- Decimal money arithmetic via `computeLineTotal`.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+---
+
+## 14. Phase 8A — Security Hardening and Known Fixes
+
+### Rate Limits Table
+
+| Endpoint | Limit | Window | Scope | Details |
+|---|---|---|---|---|
+| `/api/*` (global safety net) | 300 requests | 15 minutes | Per IP | Protects all API endpoints from abusive traffic |
+| `POST /api/auth/login` | 8 failed attempts | 15 minutes | Per (IP, email) pair | Counts only failed logins (`skipSuccessfulRequests`); normalized email |
+| `POST /api/auth/login` | 30 failed attempts | 15 minutes | Per IP | Counts only failed logins (`skipSuccessfulRequests`); brute-force guard |
+| `POST /api/auth/signup/adopter` | 5 requests | 1 hour | Per IP | Runs before validation and body parsing |
+| `POST /api/auth/signup/center` | 5 requests | 1 hour | Per IP | Runs before multer upload and validation |
+| `POST /api/applications` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/orders` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `PATCH /api/me/location` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `DELETE /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+
+*Note on storage:* Uses the default in-memory store; counters reset when the server restarts and are not shared across cluster instances.
+
+### New Environment Variables
+
+- `TRUST_PROXY`: Whole number from 0 to 3 (default `0`) passed to `app.set('trust proxy', n)` so `req.ip` reflects the real client IP behind reverse proxies; set to `1` on live host.
+- `COOKIE_SAMESITE`: SameSite policy for the authentication cookie (`lax`, `strict`, or `none`, default `lax`); if set to `none`, `Secure` is automatically set to `true`.
+- `RATE_LIMIT_MULTIPLIER`: Development helper integer from 1 to 100 (default `1`) to multiply all limits for testing; **strictly ignored when `NODE_ENV === 'production'`**.
+
+### Startup Environment Validation
+
+- Implemented in `server/src/config/env.js` via pure `validateEnv(env)` function.
+- Always required: `DATABASE_URL` and `JWT_SECRET`.
+- When `NODE_ENV === 'production'`: requires `JWT_SECRET` to be at least 32 characters, `FRONTEND_URL` starting with `https://`, and `COOKIE_SAMESITE` (if set) to be one of `lax`, `strict`, `none`.
+- Halts process with exit code 1 if errors are found, printing specific descriptions without ever logging secret values.
+
+### Test Suite
+
+```powershell
+cd server
+npm run test:phase8
+```
+
+Runs **13 tests** covering:
+- Image processing (`processImage`) with corrupted buffer rejection (`ImageError`), 1600px max dimension resizing, and no upscaling.
+- Rate limiting configurations, limiter factory with separate counter tracking, login key generation, and production multiplier override.
+- Startup environment validation for missing secrets, production requirements, and valid configs.
+- Decimal money arithmetic via `computeLineTotal`.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
 
 ---
 
@@ -594,6 +743,56 @@ Confirming: **no database migration was created, and `server/prisma/schema.prism
 
 ---
 
+## 14. Phase 8A — Security Hardening and Known Fixes
+
+### Rate Limits Table
+
+| Endpoint | Limit | Window | Scope | Details |
+|---|---|---|---|---|
+| `/api/*` (global safety net) | 300 requests | 15 minutes | Per IP | Protects all API endpoints from abusive traffic |
+| `POST /api/auth/login` | 8 failed attempts | 15 minutes | Per (IP, email) pair | Counts only failed logins (`skipSuccessfulRequests`); normalized email |
+| `POST /api/auth/login` | 30 failed attempts | 15 minutes | Per IP | Counts only failed logins (`skipSuccessfulRequests`); brute-force guard |
+| `POST /api/auth/signup/adopter` | 5 requests | 1 hour | Per IP | Runs before validation and body parsing |
+| `POST /api/auth/signup/center` | 5 requests | 1 hour | Per IP | Runs before multer upload and validation |
+| `POST /api/applications` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/orders` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `PATCH /api/me/location` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `DELETE /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+
+*Note on storage:* Uses the default in-memory store; counters reset when the server restarts and are not shared across cluster instances.
+
+### New Environment Variables
+
+- `TRUST_PROXY`: Whole number from 0 to 3 (default `0`) passed to `app.set('trust proxy', n)` so `req.ip` reflects the real client IP behind reverse proxies; set to `1` on live host.
+- `COOKIE_SAMESITE`: SameSite policy for the authentication cookie (`lax`, `strict`, or `none`, default `lax`); if set to `none`, `Secure` is automatically set to `true`.
+- `RATE_LIMIT_MULTIPLIER`: Development helper integer from 1 to 100 (default `1`) to multiply all limits for testing; **strictly ignored when `NODE_ENV === 'production'`**.
+
+### Startup Environment Validation
+
+- Implemented in `server/src/config/env.js` via pure `validateEnv(env)` function.
+- Always required: `DATABASE_URL` and `JWT_SECRET`.
+- When `NODE_ENV === 'production'`: requires `JWT_SECRET` to be at least 32 characters, `FRONTEND_URL` starting with `https://`, and `COOKIE_SAMESITE` (if set) to be one of `lax`, `strict`, `none`.
+- Halts process with exit code 1 if errors are found, printing specific descriptions without ever logging secret values.
+
+### Test Suite
+
+```powershell
+cd server
+npm run test:phase8
+```
+
+Runs **13 tests** covering:
+- Image processing (`processImage`) with corrupted buffer rejection (`ImageError`), 1600px max dimension resizing, and no upscaling.
+- Rate limiting configurations, limiter factory with separate counter tracking, login key generation, and production multiplier override.
+- Startup environment validation for missing secrets, production requirements, and valid configs.
+- Decimal money arithmetic via `computeLineTotal`.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+
+---
+
 ## 13. Phase 7 — Food Store (Products, Cart, Orders)
 
 ### New API endpoints — Products
@@ -667,3 +866,53 @@ Runs **52 tests** across 3 files (20 product validator + 16 order validator + 13
 **⚠️ Flagged issues: NONE.** No code reads a status first and then writes it as the protection. All status changes use conditional `updateMany` or atomic operations inside transactions.
 
 Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+
+---
+
+## 14. Phase 8A — Security Hardening and Known Fixes
+
+### Rate Limits Table
+
+| Endpoint | Limit | Window | Scope | Details |
+|---|---|---|---|---|
+| `/api/*` (global safety net) | 300 requests | 15 minutes | Per IP | Protects all API endpoints from abusive traffic |
+| `POST /api/auth/login` | 8 failed attempts | 15 minutes | Per (IP, email) pair | Counts only failed logins (`skipSuccessfulRequests`); normalized email |
+| `POST /api/auth/login` | 30 failed attempts | 15 minutes | Per IP | Counts only failed logins (`skipSuccessfulRequests`); brute-force guard |
+| `POST /api/auth/signup/adopter` | 5 requests | 1 hour | Per IP | Runs before validation and body parsing |
+| `POST /api/auth/signup/center` | 5 requests | 1 hour | Per IP | Runs before multer upload and validation |
+| `POST /api/applications` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/orders` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `PATCH /api/me/location` | 10 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `POST /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+| `DELETE /api/favorites/:animalId` | 120 requests | 1 hour | Per user | User-scoped (`req.user.id`); sits after `requireAuth` + `requireRole` |
+
+*Note on storage:* Uses the default in-memory store; counters reset when the server restarts and are not shared across cluster instances.
+
+### New Environment Variables
+
+- `TRUST_PROXY`: Whole number from 0 to 3 (default `0`) passed to `app.set('trust proxy', n)` so `req.ip` reflects the real client IP behind reverse proxies; set to `1` on live host.
+- `COOKIE_SAMESITE`: SameSite policy for the authentication cookie (`lax`, `strict`, or `none`, default `lax`); if set to `none`, `Secure` is automatically set to `true`.
+- `RATE_LIMIT_MULTIPLIER`: Development helper integer from 1 to 100 (default `1`) to multiply all limits for testing; **strictly ignored when `NODE_ENV === 'production'`**.
+
+### Startup Environment Validation
+
+- Implemented in `server/src/config/env.js` via pure `validateEnv(env)` function.
+- Always required: `DATABASE_URL` and `JWT_SECRET`.
+- When `NODE_ENV === 'production'`: requires `JWT_SECRET` to be at least 32 characters, `FRONTEND_URL` starting with `https://`, and `COOKIE_SAMESITE` (if set) to be one of `lax`, `strict`, `none`.
+- Halts process with exit code 1 if errors are found, printing specific descriptions without ever logging secret values.
+
+### Test Suite
+
+```powershell
+cd server
+npm run test:phase8
+```
+
+Runs **13 tests** covering:
+- Image processing (`processImage`) with corrupted buffer rejection (`ImageError`), 1600px max dimension resizing, and no upscaling.
+- Rate limiting configurations, limiter factory with separate counter tracking, login key generation, and production multiplier override.
+- Startup environment validation for missing secrets, production requirements, and valid configs.
+- Decimal money arithmetic via `computeLineTotal`.
+
+Confirming: **no database migration was created, and `server/prisma/schema.prisma` is completely untouched.**
+

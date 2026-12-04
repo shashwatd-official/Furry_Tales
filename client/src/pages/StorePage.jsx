@@ -4,6 +4,7 @@ import AdopterLayout from '../components/AdopterLayout';
 import { getProducts } from '../api';
 import { useCart } from '../context/CartContext';
 import { CATEGORY_LABELS, PRODUCT_CATEGORIES } from '../utils/productCategories';
+import { priceToPaise, paiseToDisplay } from '../utils/money';
 
 export default function StorePage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -143,7 +144,22 @@ export default function StorePage() {
                     <h3 className="font-heading font-bold text-main text-sm leading-tight">{p.name}</h3>
                     <p className="text-xs text-muted line-clamp-2">{p.description}</p>
                     <div className="flex items-center justify-between mt-auto pt-2">
-                      <span className="font-bold text-main text-lg">₹{Number(p.price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</span>
+                      {(() => {
+                        let priceDisplay;
+                        let priceUnavailable = false;
+                        try {
+                          const paise = priceToPaise(p.price);
+                          priceDisplay = paiseToDisplay(paise);
+                        } catch {
+                          priceUnavailable = true;
+                          priceDisplay = 'Price unavailable';
+                        }
+                        return (
+                          <span className={`font-bold ${priceUnavailable ? 'text-xs text-error font-semibold' : 'text-main text-lg'}`}>
+                            {priceDisplay}
+                          </span>
+                        );
+                      })()}
                       {!outOfStock && p.stock_count <= 5 && (
                         <span className="text-[10px] font-semibold text-warning">Only {p.stock_count} left</span>
                       )}

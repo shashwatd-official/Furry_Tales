@@ -8,7 +8,7 @@ const {
   deletePublicImage,
   extractStoragePath,
 } = require('../utils/storage');
-const { reencodeToWebp } = require('../utils/imageProcessing');
+const { processImage, ImageError } = require('../utils/imageProcessing');
 const {
   updateCenterSchema,
   listAnimalsQuerySchema,
@@ -167,8 +167,11 @@ async function updateCenterPhoto(req, res) {
   // Re-encode to WebP
   let webpBuffer;
   try {
-    webpBuffer = await reencodeToWebp(req.file.buffer);
+    webpBuffer = await processImage(req.file.buffer);
   } catch (err) {
+    if (err instanceof ImageError) {
+      return res.status(400).json({ error: "We couldn't read that image. Please upload a valid JPG, PNG or WebP photo." });
+    }
     console.error('updateCenterPhoto: re-encode failed:', err.message);
     return res.status(500).json({ error: 'Failed to process the image. Please try again.' });
   }
@@ -300,8 +303,11 @@ async function createAnimal(req, res) {
   // 4. Re-encode and upload photo
   let webpBuffer;
   try {
-    webpBuffer = await reencodeToWebp(req.file.buffer);
+    webpBuffer = await processImage(req.file.buffer);
   } catch (err) {
+    if (err instanceof ImageError) {
+      return res.status(400).json({ error: "We couldn't read that image. Please upload a valid JPG, PNG or WebP photo." });
+    }
     console.error('createAnimal: re-encode failed:', err.message);
     return res.status(500).json({ error: 'Failed to process the photo. Please try again.' });
   }
@@ -729,8 +735,11 @@ async function replaceAnimalPhoto(req, res) {
   // 3. Re-encode
   let webpBuffer;
   try {
-    webpBuffer = await reencodeToWebp(req.file.buffer);
+    webpBuffer = await processImage(req.file.buffer);
   } catch (err) {
+    if (err instanceof ImageError) {
+      return res.status(400).json({ error: "We couldn't read that image. Please upload a valid JPG, PNG or WebP photo." });
+    }
     console.error('replaceAnimalPhoto: re-encode failed:', err.message);
     return res.status(500).json({ error: 'Failed to process the image. Please try again.' });
   }

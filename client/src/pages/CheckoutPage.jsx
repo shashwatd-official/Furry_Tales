@@ -30,8 +30,23 @@ export default function CheckoutPage() {
   useEffect(() => { hydrate(); }, [hydrate]);
   useEffect(() => { document.title = 'Checkout | Furry Tales'; }, []);
 
-  const available = cart.filter((c) => products[c.productId] && products[c.productId].stock_count > 0);
-  const totalPaise = available.reduce((sum, c) => sum + priceToPaise(products[c.productId].price) * c.quantity, 0);
+  const available = cart.filter((c) => {
+    const p = products[c.productId];
+    if (!p || p.stock_count <= 0) return false;
+    try {
+      priceToPaise(p.price);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+  const totalPaise = available.reduce((sum, c) => {
+    try {
+      return sum + priceToPaise(products[c.productId].price) * c.quantity;
+    } catch {
+      return sum;
+    }
+  }, 0);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -119,7 +134,13 @@ export default function CheckoutPage() {
               <div className="space-y-2">
                 {available.map((c) => {
                   const p = products[c.productId];
-                  const linePaise = priceToPaise(p.price) * c.quantity;
+                  let linePaise = 0;
+                  let priceUnavailable = false;
+                  try {
+                    linePaise = priceToPaise(p.price) * c.quantity;
+                  } catch {
+                    priceUnavailable = true;
+                  }
                   return (
                     <div key={c.productId} className="bg-white rounded-lg border border-border p-3 flex items-center gap-3">
                       {p.image_url ? (
@@ -129,9 +150,19 @@ export default function CheckoutPage() {
                       )}
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-main truncate">{p.name}</p>
-                        <p className="text-xs text-muted">₹{Number(p.price).toLocaleString('en-IN', { minimumFractionDigits: 2 })} × {c.quantity}</p>
+                        {priceUnavailable ? (
+                          <p className="text-xs text-error font-semibold">Price unavailable</p>
+                        ) : (
+                          <p className="text-xs text-muted">₹{Number(p.price).toLocaleString('en-IN', { minimumFractionDigits: 2 })} × {c.quantity}</p>
+                        )}
                       </div>
-                      <span className="font-bold text-main text-sm">{paiseToDisplay(linePaise)}</span>
+                      <span className="font-bold text-main text-sm">
+                        {priceUnavailable ? (
+                          <span className="text-xs text-error font-semibold">Price unavailable</span>
+                        ) : (
+                          paiseToDisplay(linePaise)
+                        )}
+                      </span>
                     </div>
                   );
                 })}

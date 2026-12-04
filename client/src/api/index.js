@@ -5,6 +5,30 @@ const api = axios.create({
   withCredentials: true, // send cookies with every request
 });
 
+// Response interceptor: handle 429 Too Many Requests centrally
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 429) {
+      let msg = 'Too many attempts. Please wait a few minutes and try again.';
+      const headers = error.response.headers || {};
+      const retryHeader = headers['retry-after'] || (typeof headers.get === 'function' ? headers.get('retry-after') : null);
+      if (retryHeader) {
+        const seconds = parseInt(retryHeader, 10);
+        if (!isNaN(seconds) && seconds > 0) {
+          const minutes = Math.ceil(seconds / 60);
+          msg = `Too many attempts. Please wait a few minutes and try again. Try again in about ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+        }
+      }
+      if (!error.response.data || typeof error.response.data !== 'object') {
+        error.response.data = {};
+      }
+      error.response.data.error = msg;
+    }
+    return Promise.reject(error);
+  }
+);
+
 // Auth
 export const signupAdopter = (data) => api.post('/auth/signup/adopter', data);
 export const signupCenter = (formData) =>
